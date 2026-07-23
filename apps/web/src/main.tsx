@@ -1,6 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { initializeThemeFromStorage } from "@/shared/lib/theme";
+import "@/app/styles/index.css";
+
+initializeThemeFromStorage();
 
 const rootElement = document.getElementById("root");
 
