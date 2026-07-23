@@ -1,0 +1,419 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@map("organization_status")
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+
+  @@map("organization_role")
+}
+
+enum BrainStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@map("brain_status")
+}
+
+enum BrainRole {
+  ADMIN
+  EDITOR
+  VIEWER
+
+  @@map("brain_role")
+}
+
+model User {
+  id                         String                   @id @default(uuid()) @db.Uuid
+  email                      String                   @unique @db.VarChar(320)
+  displayName                String                   @map("display_name") @db.VarChar(120)
+  memberships                OrganizationMembership[]
+  brainMemberships           BrainMembership[]
+  submittedSources           Source[]
+  requestedProcessingRuns    ProcessingRun[]
+  reviewedKnowledgeProposals KnowledgeProposal[]      @relation("KnowledgeProposalReviewer")
+  createdMemories            Memory[]                 @relation("MemoryCreator")
+  passwordCredential         PasswordCredential?
+  refreshSessions            RefreshSession[]
+  createdAt                  DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("users")
+}
+
+model PasswordCredential {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @map("user_id") @db.Uuid
+  passwordHash String   @map("password_hash") @db.Text
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("password_credentials")
+}
+
+model RefreshSession {
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  tokenHash          String    @unique @map("token_hash") @db.VarChar(128)
+  familyId           String    @map("family_id") @db.Uuid
+  parentSessionId    String?   @map("parent_session_id") @db.Uuid
+  replacedBySessionId String?  @map("replaced_by_session_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt         DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt          DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokeReason       String?   @map("revoke_reason") @db.VarChar(64)
+  userAgent          String?   @map("user_agent") @db.VarChar(512)
+  ipAddress          String?   @map("ip_address") @db.VarChar(64)
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@index([familyId, revokedAt])
+  @@map("refresh_sessions")
+}
+
+model Organization {
+  id          String                   @id @default(uuid()) @db.Uuid
+  name        String                   @db.VarChar(160)
+  status      OrganizationStatus       @default(ACTIVE)
+  archivedAt  DateTime?                @map("archived_at") @db.Timestamptz(3)
+  memberships OrganizationMembership[]
+  brains      Brain[]
+  knowledgeProposals KnowledgeProposal[]
+  memories    Memory[]
+  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("organizations")
+}
+
+model OrganizationMembership {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  role           OrganizationRole
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_memberships")
+}
+
+model Brain {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  name           String            @db.VarChar(160)
+  status         BrainStatus       @default(ACTIVE)
+  archivedAt     DateTime?         @map("archived_at") @db.Timestamptz(3)
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  memberships    BrainMembership[]
+  sources        Source[]
+  processingRuns ProcessingRun[]
+  knowledgeProposals KnowledgeProposal[]
+  memories       Memory[]
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@map("brains")
+}
+
+model BrainMembership {
+  id        String    @id @default(uuid()) @db.Uuid
+  brainId   String    @map("brain_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  role      BrainRole
+  brain     Brain     @relation(fields: [brainId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([brainId, userId])
+  @@index([userId])
+  @@map("brain_memberships")
+}
+
+enum OutboxMessageStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  DEAD_LETTER
+
+  @@map("outbox_message_status")
+}
+
+model OutboxMessage {
+  id             String              @id @default(uuid()) @db.Uuid
+  eventName      String              @map("event_name") @db.VarChar(160)
+  aggregateType  String              @map("aggregate_type") @db.VarChar(120)
+  aggregateId    String              @map("aggregate_id") @db.Uuid
+  payload        Json
+  status         OutboxMessageStatus @default(PENDING)
+  attempts       Int                 @default(0)
+  availableAt    DateTime            @default(now()) @map("available_at") @db.Timestamptz(3)
+  occurredAt     DateTime            @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  lockedAt       DateTime?           @map("locked_at") @db.Timestamptz(3)
+  lockedBy       String?             @map("locked_by") @db.VarChar(120)
+  processedAt    DateTime?           @map("processed_at") @db.Timestamptz(3)
+  deadLetteredAt DateTime?           @map("dead_lettered_at") @db.Timestamptz(3)
+  lastError      String?             @map("last_error") @db.Text
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, availableAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_messages")
+}
+
+model ProcessedOutboxMessage {
+  id          String   @id @default(uuid()) @db.Uuid
+  messageId   String   @unique @map("message_id") @db.Uuid
+  handlerName String   @map("handler_name") @db.VarChar(160)
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([handlerName])
+  @@map("processed_outbox_messages")
+}
+
+enum AuditActorType {
+  USER
+  SYSTEM
+
+  @@map("audit_actor_type")
+}
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+
+  @@map("audit_outcome")
+}
+
+model AuditRecord {
+  id             String         @id @default(uuid()) @db.Uuid
+  action         String         @db.VarChar(160)
+  actorType      AuditActorType @map("actor_type")
+  actorId        String?        @map("actor_id") @db.Uuid
+  organizationId String?        @map("organization_id") @db.Uuid
+  brainId        String?        @map("brain_id") @db.Uuid
+  resourceType   String         @map("resource_type") @db.VarChar(120)
+  resourceId     String?        @map("resource_id") @db.Uuid
+  outcome        AuditOutcome
+  metadata       Json?
+  occurredAt     DateTime       @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, occurredAt])
+  @@index([brainId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([resourceType, resourceId])
+  @@index([action, occurredAt])
+  @@map("audit_records")
+}
+
+enum SourceType {
+  PLAIN_TEXT
+
+  @@map("source_type")
+}
+
+enum SourceStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@map("source_status")
+}
+
+model Source {
+  id             String          @id @default(uuid()) @db.Uuid
+  brainId        String          @map("brain_id") @db.Uuid
+  type           SourceType
+  status         SourceStatus    @default(ACTIVE)
+  title          String?         @db.VarChar(240)
+  content        String          @db.Text
+  submittedById  String          @map("submitted_by_id") @db.Uuid
+  archivedAt     DateTime?       @map("archived_at") @db.Timestamptz(3)
+  brain          Brain           @relation(fields: [brainId], references: [id], onDelete: Restrict)
+  submittedBy    User            @relation(fields: [submittedById], references: [id], onDelete: Restrict)
+  processingRuns ProcessingRun[]
+  knowledgeProposals KnowledgeProposal[]
+  memories       Memory[]
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([brainId, createdAt])
+  @@index([submittedById])
+  @@index([brainId, status])
+  @@map("sources")
+}
+
+enum ProcessingRunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+
+  @@map("processing_run_status")
+}
+
+enum ProcessingRunTrigger {
+  SOURCE_SUBMITTED
+  MANUAL_RETRY
+
+  @@map("processing_run_trigger")
+}
+
+model ProcessingRun {
+  id             String               @id @default(uuid()) @db.Uuid
+  sourceId       String               @map("source_id") @db.Uuid
+  brainId        String               @map("brain_id") @db.Uuid
+  status         ProcessingRunStatus  @default(PENDING)
+  trigger        ProcessingRunTrigger
+  requestedById  String?              @map("requested_by_id") @db.Uuid
+  attemptNumber  Int                  @map("attempt_number")
+  startedAt      DateTime?            @map("started_at") @db.Timestamptz(3)
+  completedAt    DateTime?            @map("completed_at") @db.Timestamptz(3)
+  failedAt       DateTime?            @map("failed_at") @db.Timestamptz(3)
+  cancelledAt    DateTime?            @map("cancelled_at") @db.Timestamptz(3)
+  errorCode      String?              @map("error_code") @db.VarChar(120)
+  errorMessage   String?              @map("error_message") @db.Text
+  provider       String?              @db.VarChar(120)
+  model          String?              @db.VarChar(160)
+  lockedAt       DateTime?            @map("locked_at") @db.Timestamptz(3)
+  lockedBy       String?              @map("locked_by") @db.VarChar(120)
+  leaseExpiresAt DateTime?            @map("lease_expires_at") @db.Timestamptz(3)
+  executionToken String?              @map("execution_token") @db.Uuid
+  source         Source               @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  brain          Brain                @relation(fields: [brainId], references: [id], onDelete: Restrict)
+  requestedBy    User?                @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  knowledgeProposals KnowledgeProposal[]
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([sourceId, attemptNumber])
+  @@index([sourceId, createdAt])
+  @@index([brainId, status])
+  @@index([status, createdAt])
+  @@index([status, leaseExpiresAt])
+  @@index([requestedById])
+  /// Enforced via partial unique index processing_runs_one_active_per_source_key
+  /// (one PENDING/RUNNING ProcessingRun per Source).
+  @@map("processing_runs")
+}
+
+enum KnowledgeProposalType {
+  FACT
+  DECISION
+  PROCEDURE
+
+  @@map("knowledge_proposal_type")
+}
+
+enum KnowledgeProposalStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+
+  @@map("knowledge_proposal_status")
+}
+
+model KnowledgeProposal {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organizationId  String                  @map("organization_id") @db.Uuid
+  brainId         String                  @map("brain_id") @db.Uuid
+  sourceId        String                  @map("source_id") @db.Uuid
+  processingRunId String                  @map("processing_run_id") @db.Uuid
+  ordinal         Int
+  type            KnowledgeProposalType
+  status          KnowledgeProposalStatus @default(PENDING_REVIEW)
+  title           String                  @db.VarChar(240)
+  content         String                  @db.Text
+  confidence      Decimal?                @db.Decimal(5, 4)
+  reviewedById    String?                 @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime?               @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason String?                 @map("rejection_reason") @db.VarChar(1000)
+
+  organization    Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  brain           Brain                   @relation(fields: [brainId], references: [id], onDelete: Restrict)
+  source          Source                  @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  processingRun   ProcessingRun           @relation(fields: [processingRunId], references: [id], onDelete: Restrict)
+  reviewedBy      User?                   @relation("KnowledgeProposalReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  memory          Memory?
+
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([processingRunId, ordinal])
+  @@index([brainId, status, createdAt])
+  @@index([organizationId, status, createdAt])
+  @@index([sourceId, createdAt])
+  @@index([processingRunId])
+  @@index([reviewedById])
+  @@map("knowledge_proposals")
+}
+
+enum MemoryType {
+  FACT
+  DECISION
+  PROCEDURE
+
+  @@map("memory_type")
+}
+
+enum MemoryStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@map("memory_status")
+}
+
+model Memory {
+  id                  String       @id @default(uuid()) @db.Uuid
+  organizationId      String       @map("organization_id") @db.Uuid
+  brainId             String       @map("brain_id") @db.Uuid
+  sourceId            String       @map("source_id") @db.Uuid
+  knowledgeProposalId String       @unique @map("knowledge_proposal_id") @db.Uuid
+  type                MemoryType
+  status              MemoryStatus @default(ACTIVE)
+  title               String       @db.VarChar(240)
+  content             String       @db.Text
+  createdById         String       @map("created_by_id") @db.Uuid
+
+  organization        Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  brain               Brain             @relation(fields: [brainId], references: [id], onDelete: Restrict)
+  source              Source            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  knowledgeProposal   KnowledgeProposal @relation(fields: [knowledgeProposalId], references: [id], onDelete: Restrict)
+  createdBy           User              @relation("MemoryCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([brainId, status, createdAt])
+  @@index([organizationId, status, createdAt])
+  @@index([sourceId])
+  @@index([createdById])
+  @@map("memories")
+}
