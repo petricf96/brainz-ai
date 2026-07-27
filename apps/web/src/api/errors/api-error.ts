@@ -168,13 +168,34 @@ export function mapHttpError(status: number, body: unknown): ApiError {
     });
   }
 
-  if (status === 409 || code === "EMAIL_ALREADY_REGISTERED") {
+  if (status === 409) {
+    if (code === "EMAIL_ALREADY_REGISTERED") {
+      return new ApiError({
+        code: "EMAIL_ALREADY_REGISTERED",
+        message: "An account with this email already exists.",
+        status,
+        fieldErrors: { email: ["An account with this email already exists."] },
+        backendCode: code,
+      });
+    }
+
+    return new ApiError({
+      code: "CONFLICT",
+      message:
+        message ??
+        "This action conflicts with the current state. Refresh and try again.",
+      status,
+      backendCode: code,
+    });
+  }
+
+  if (code === "EMAIL_ALREADY_REGISTERED") {
     return new ApiError({
       code: "EMAIL_ALREADY_REGISTERED",
       message: "An account with this email already exists.",
       status,
       fieldErrors: { email: ["An account with this email already exists."] },
-      backendCode: code ?? "EMAIL_ALREADY_REGISTERED",
+      backendCode: code,
     });
   }
 

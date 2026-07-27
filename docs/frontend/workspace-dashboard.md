@@ -24,19 +24,19 @@ Quiet Confidence: calm, precise, enterprise. No vanity KPIs, charts, or decorati
 | `/home` | Organization-level Workspace Dashboard |
 | `/brains/:brainId/overview` | Brain-specific overview (still a placeholder) |
 
-They are not duplicates. Root `/` continues to enter the default Brain overview when a catalog default exists; otherwise `/home`.
+They are not duplicates. Root `/` redirects to `/home`. Post-login also lands on `/home`. Workspace org/brain selection resolves inside the authenticated shell.
 
 Sidebar includes a restrained **Workspace** entry above Brains.
 
 ## Sections (priority order)
 
-1. **Context** — organization / focused Brain + catalog honesty
+1. **Context** — organization / focused Brain from resolved workspace state
 2. **Attention** — pending proposals + failed source processing
-3. **In progress** — sources with `PENDING` / `RUNNING` latest processing
+3. **In progress** — sources with `PENDING` / `RUNNING` latest processing; **View all runs** links to `/brains/:brainId/processing`
 4. **Recent sources** — newest sources list (not an audit activity feed)
 5. **Quick actions** — typed links to existing Brain feature routes
 
-Sections omit or explain themselves when data cannot be loaded truthfully.
+Sections omit or explain themselves when data cannot be loaded truthfully. Operational queries run only after workspace state is `ready`.
 
 ## Backend endpoints used
 
@@ -55,11 +55,12 @@ All requests go through `httpRequest` (credentials + memory access token + singl
 Feature-owned factories:
 
 - `sourcesQueryKeys.list(brainId, filters)` — `features/sources/api`
-- `proposalsQueryKeys.pending(brainId, limit)` — `features/proposals/api`
+- `processingQueryKeys.list(brainId, filters)` — `features/processing/api` (Brain-wide run history)
+- `proposalsQueryKeys.pending(brainId, limit)` — `features/proposals/api` (same factory as the Proposal queue)
 
 Convention helper: `shared/query/create-query-keys.ts`.
 
-Do not invent alternate keys for the same resource in components.
+Do not invent alternate keys for the same resource in components. Proposal approve/reject invalidates Brain-scoped proposal lists, which refreshes dashboard Attention.
 
 ## TanStack Query defaults
 
@@ -72,7 +73,7 @@ Configured in `app/providers/query-client.ts`:
 - no retries for auth, validation, forbidden, not-found, conflict
 - mutations never retry globally
 
-Auth token ownership remains outside Query. Logout clears the QueryClient.
+Auth token ownership remains outside Query. Logout clears the QueryClient. Source submit/retry invalidate `sourcesQueryKeys.lists()`, which refreshes dashboard Source sections for the same Brain.
 
 ## Caching and polling
 
@@ -82,17 +83,17 @@ Auth token ownership remains outside Query. Logout clears the QueryClient.
 
 ## Organization and Brain context
 
-Org/Brain **list APIs do not exist**.
-
-`shared/workspace/workspace-catalog.ts`:
+Authoritative reference: [workspace-context.md](./workspace-context.md).
 
 | Mode | Behavior |
 | --- | --- |
-| Production | Empty catalog (no Acme / Product fakes) |
-| Dev / Vitest | Optional fixtures for shell chrome only (`VITE_WORKSPACE_FIXTURES`) |
-| Operational queries | Only when Brain id is a UUID (`VITE_DASHBOARD_BRAIN_ID` or future API ids) |
+| Organizations loading | Dashboard context skeleton; no operational queries |
+| No Organizations | Calm setup empty state |
+| No Brains | Explain that operational data requires a Brain |
+| Brains / orgs error | Workspace-context Retry |
+| Ready | Operational queries use the selected real Brain id |
 
-Fixture Brain ids are intentionally non-UUID so the dashboard does not call the API with fake ids.
+`VITE_DASHBOARD_BRAIN_ID` and workspace fixtures are removed. Fake Brain ids must never reach backend queries.
 
 ## Loading / empty / partial errors
 
@@ -122,17 +123,18 @@ Fixture Brain ids are intentionally non-UUID so the dashboard does not call the 
 - Charts / trends / “AI score”
 - Fake activity feed (no audit read API)
 - Aggregate counts beyond list page size
-- Source upload / proposal review / processing controls
+- Source upload / processing controls on the dashboard itself
+
+Proposal review lives on `/brains/:brainId/proposals` — see [knowledge-proposals.md](./knowledge-proposals.md). Attention proposal rows link to proposal detail.
 
 ## Backend gaps
 
-1. Organization list / current / detail
-2. Brain list / detail
-3. Brain-wide processing-run list
-4. Audit / activity read API
-5. Count/aggregate endpoints
-6. `/auth/me` has no workspace memberships
+1. Brain-wide processing-run list
+2. Audit / activity read API
+3. Count/aggregate endpoints
+
+Organization list, Brain list, and Brain detail are available — see [workspace-context.md](./workspace-context.md). `/auth/me` remains identity-only by design.
 
 ## Future evolution
 
-Replace the workspace catalog port with authenticated org/brain queries. Prefer a brain-scoped processing feed over filtering sources. Add a real activity section only when audit reads exist. Keep `/home` organization-level and Brain overview brain-level.
+Prefer a brain-scoped processing feed over filtering sources. Add a real activity section only when audit reads exist. Keep `/home` organization-level and Brain overview brain-level.

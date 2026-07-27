@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { z } from "zod";
 import type { ProcessSourceInput } from "../../application/processing-execution/process-source.input";
 import type { ProcessSourceResult } from "../../application/processing-execution/process-source.result";
@@ -42,6 +42,7 @@ function buildExtractionResultSchema(maxProposals: number) {
 @Injectable()
 export class GeminiProcessingEngine implements ProcessingEngine {
   readonly provider = "gemini" as const;
+  private readonly logger = new Logger(GeminiProcessingEngine.name);
 
   constructor(
     @Inject(GEMINI_CONFIG) private readonly config: GeminiConfig,
@@ -52,9 +53,17 @@ export class GeminiProcessingEngine implements ProcessingEngine {
   async process(input: ProcessSourceInput): Promise<ProcessSourceResult> {
     const request = this.buildRequest(input);
 
+    this.logger.log(
+      `Gemini provider invoke runId=${input.processingRunId} sourceId=${input.sourceId} model=${this.config.model}`,
+    );
+
     try {
       const response = await this.client.create(request);
       const proposals = this.parseAndValidateResponse(response);
+
+      this.logger.log(
+        `Gemini provider success runId=${input.processingRunId} model=${this.config.model} proposals=${proposals.length}`,
+      );
 
       return {
         provider: this.provider,
@@ -62,6 +71,12 @@ export class GeminiProcessingEngine implements ProcessingEngine {
         proposals,
       };
     } catch (error) {
+      this.logger.warn(
+        `Gemini provider failure runId=${input.processingRunId}: ${
+          error instanceof Error ? error.message : "Unknown error"
+        }`,
+      );
+
       if (
         error instanceof InvalidProcessingResultError ||
         error instanceof ProcessingEngineMappedError

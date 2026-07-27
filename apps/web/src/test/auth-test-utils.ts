@@ -2,7 +2,7 @@ import type { AuthenticatedUser, AuthTokensResponse } from "@brainz/contracts";
 import { clearAccessToken, setAccessToken } from "@/api/client/access-token-store";
 import { resetRefreshHandlerForTests } from "@/api/client/http-client";
 import { resetRefreshInFlightForTests } from "@/api/auth/auth-api";
-import { setWorkspaceCatalogForTests } from "@/shared/workspace/workspace-catalog";
+import { clearWorkspaceSelectionStorage } from "@/test/workspace-test-utils";
 
 export const testUser: AuthenticatedUser = {
   id: "11111111-1111-1111-1111-111111111111",
@@ -33,7 +33,7 @@ export function resetAuthTestState(): void {
   clearAccessToken();
   resetRefreshHandlerForTests();
   resetRefreshInFlightForTests();
-  setWorkspaceCatalogForTests(null);
+  clearWorkspaceSelectionStorage(testUser.id);
 }
 
 export function seedAccessToken(token = "test-access-token"): void {

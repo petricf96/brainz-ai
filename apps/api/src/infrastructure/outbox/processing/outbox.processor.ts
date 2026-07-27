@@ -83,7 +83,18 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
       workerId: this.workerId,
     });
 
+    if (messages.length === 0) {
+      return;
+    }
+
+    this.logger.log(
+      `Outbox claimed ${messages.length} message(s) (worker=${this.workerId})`,
+    );
+
     for (const message of messages) {
+      this.logger.log(
+        `Outbox processing message id=${message.id} event=${message.eventName} attempt=${message.attempts} aggregate=${message.aggregateType}/${message.aggregateId}`,
+      );
       await this.processMessage(message);
     }
   }
@@ -104,6 +115,9 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
     try {
       await handler.handle(message);
       await this.repository.markProcessed(message.id);
+      this.logger.log(
+        `Outbox message processed successfully id=${message.id} event=${message.eventName}`,
+      );
     } catch (error) {
       await this.handleFailure(message, error);
     }

@@ -8,15 +8,23 @@ import {
   resetAuthTestState,
 } from "@/test/auth-test-utils";
 import {
-  FIXTURE_WORKSPACE_CATALOG,
-  setWorkspaceCatalogForTests,
-} from "@/shared/workspace/workspace-catalog";
-
-const QUERY_BRAIN_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  defaultWorkspaceResponses,
+  TEST_BRAIN_ID,
+  TEST_ORG_ID,
+  testBrain,
+  testOrganization,
+} from "@/test/workspace-test-utils";
 
 function mockAuthenticatedFetch(
-  handler: (url: string) => Response | Promise<Response>,
+  handler: (url: string) => Response | Promise<Response> | null,
 ) {
+  const workspace = defaultWorkspaceResponses({
+    organizations: [testOrganization({ name: "Ops Org" })],
+    brainsByOrg: {
+      [TEST_ORG_ID]: [testBrain({ id: TEST_BRAIN_ID, name: "Ops Brain" })],
+    },
+  });
+
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -24,7 +32,11 @@ function mockAuthenticatedFetch(
       if (url.includes("/api/auth/refresh")) {
         return jsonResponse(authTokensResponse());
       }
-      return handler(url);
+      const custom = await handler(url);
+      if (custom) {
+        return custom;
+      }
+      return workspace(url) ?? jsonResponse({}, 404);
     }),
   );
 }
@@ -32,20 +44,10 @@ function mockAuthenticatedFetch(
 describe("Workspace Dashboard", () => {
   beforeEach(() => {
     resetAuthTestState();
-    vi.stubEnv("VITE_DASHBOARD_BRAIN_ID", QUERY_BRAIN_ID);
-    setWorkspaceCatalogForTests({
-      ...FIXTURE_WORKSPACE_CATALOG,
-      brains: [
-        { id: QUERY_BRAIN_ID, name: "Ops Brain" },
-        ...FIXTURE_WORKSPACE_CATALOG.brains,
-      ],
-      defaultBrainId: QUERY_BRAIN_ID,
-    });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
     resetAuthTestState();
   });
 
@@ -57,7 +59,7 @@ describe("Workspace Dashboard", () => {
       if (url.includes("/sources")) {
         return jsonResponse({ items: [], nextCursor: null });
       }
-      return jsonResponse({}, 404);
+      return null;
     });
 
     renderApp("/home");
@@ -65,6 +67,9 @@ describe("Workspace Dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: "Workspace" }),
     ).toBeInTheDocument();
+    expect(await screen.findByText(/Focused Brain:/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Ops Org/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Ops Brain/).length).toBeGreaterThan(0);
     expect(
       screen.getByRole("heading", { name: "Attention" }),
     ).toBeInTheDocument();
@@ -88,12 +93,57 @@ describe("Workspace Dashboard", () => {
     ).toBeInTheDocument();
   });
 
+  it("does not query operational data before a Brain is resolved", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/auth/refresh")) {
+        return jsonResponse(authTokensResponse());
+      }
+      if (url.includes("/api/organizations") && !url.includes("/brains")) {
+        return new Promise<Response>(() => undefined);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderApp("/home");
+
+    expect(
+      await screen.findByLabelText("Loading workspace context"),
+    ).toBeInTheDocument();
+
+    const operational = fetchMock.mock.calls.filter(([request]) => {
+      const url = String(request);
+      return url.includes("/sources") || url.includes("/knowledge-proposals");
+    });
+    expect(operational).toHaveLength(0);
+  });
+
+  it("shows no-organization setup without operational failures", async () => {
+    mockAuthenticatedFetch((url) => {
+      if (url.endsWith("/api/organizations") || url.includes("/api/organizations?")) {
+        return jsonResponse({ items: [] });
+      }
+      if (url.includes("/sources") || url.includes("/knowledge-proposals")) {
+        throw new Error("operational query should not run");
+      }
+      return null;
+    });
+
+    renderApp("/home");
+
+    expect(
+      await screen.findByText("No workspace available"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Attention unavailable")).not.toBeInTheDocument();
+  });
+
   it("shows section skeletons while loading without removing the shell", async () => {
     mockAuthenticatedFetch((url) => {
       if (url.includes("/knowledge-proposals") || url.includes("/sources")) {
         return new Promise(() => undefined);
       }
-      return jsonResponse({}, 404);
+      return null;
     });
 
     renderApp("/home");
@@ -167,7 +217,7 @@ describe("Workspace Dashboard", () => {
         return jsonResponse({ items: [], nextCursor: null });
       }
 
-      return jsonResponse({}, 404);
+      return null;
     });
 
     renderApp("/home");
@@ -216,7 +266,7 @@ describe("Workspace Dashboard", () => {
         return jsonResponse({ items: [], nextCursor: null });
       }
 
-      return jsonResponse({}, 404);
+      return null;
     });
 
     renderApp("/home");
@@ -236,7 +286,7 @@ describe("Workspace Dashboard", () => {
       if (url.includes("/knowledge-proposals") || url.includes("/sources")) {
         return jsonResponse({ items: [], nextCursor: null });
       }
-      return jsonResponse({}, 404);
+      return null;
     });
 
     renderApp("/home");
@@ -245,7 +295,7 @@ describe("Workspace Dashboard", () => {
     await user.click(screen.getByRole("link", { name: /Review Proposals/i }));
 
     expect(
-      await screen.findByRole("heading", { name: "Proposals" }),
+      await screen.findByRole("heading", { name: "Knowledge Proposals" }),
     ).toBeInTheDocument();
   });
 
@@ -254,7 +304,7 @@ describe("Workspace Dashboard", () => {
       if (url.includes("/knowledge-proposals") || url.includes("/sources")) {
         return jsonResponse({ items: [], nextCursor: null });
       }
-      return jsonResponse({}, 404);
+      return null;
     });
 
     renderApp("/home");

@@ -14,6 +14,7 @@ import { RefreshSessionUseCase } from "./application/authentication/refresh-sess
 import { RefreshTokenService } from "./application/authentication/refresh-token.port";
 import { RegisterAuthUseCase } from "./application/authentication/register-auth.use-case";
 import { CreateOrganizationUseCase } from "./application/create-organization/create-organization.use-case";
+import { ListAccessibleOrganizationsUseCase } from "./application/list-accessible-organizations/list-accessible-organizations.use-case";
 import { Argon2PasswordHasher } from "./infrastructure/authentication/argon2-password-hasher";
 import {
   AUTH_CONFIG,
@@ -32,6 +33,7 @@ import { IdentityOrganizationController } from "./presentation/identity-organiza
   controllers: [AuthController, IdentityOrganizationController],
   providers: [
     CreateOrganizationUseCase,
+    ListAccessibleOrganizationsUseCase,
     RegisterAuthUseCase,
     LoginUseCase,
     RefreshSessionUseCase,

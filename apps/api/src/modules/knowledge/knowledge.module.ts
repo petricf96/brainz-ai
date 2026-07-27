@@ -17,6 +17,8 @@ import { GetSourceUseCase } from "./application/sources/get-source/get-source.us
 import { ListSourceProcessingRunsUseCase } from "./application/sources/list-source-processing-runs/list-source-processing-runs.use-case";
 import { ListSourcesUseCase } from "./application/sources/list-sources/list-sources.use-case";
 import { SourceQueryRepository } from "./application/sources/source-query.repository";
+import { GetBrainProcessingRunUseCase } from "./application/processing-runs/get-brain-processing-run/get-brain-processing-run.use-case";
+import { ListBrainProcessingRunsUseCase } from "./application/processing-runs/list-brain-processing-runs/list-brain-processing-runs.use-case";
 import { ProcessingRetryRepository } from "./application/processing-runs/processing-retry.repository";
 import { RetryProcessingRunUseCase } from "./application/processing-runs/retry-processing-run/retry-processing-run.use-case";
 import {
@@ -41,6 +43,7 @@ import { ProcessingRunRepository } from "./infrastructure/processing-execution/p
 import { SourceSubmittedV1Handler } from "./integration/source-submitted-v1.handler";
 import { KnowledgeProposalsController } from "./presentation/knowledge-proposals.controller";
 import { MemoriesController } from "./presentation/memories.controller";
+import { ProcessingRunsController } from "./presentation/processing-runs.controller";
 import { SourcesController } from "./presentation/sources.controller";
 
 @Module({
@@ -53,6 +56,7 @@ import { SourcesController } from "./presentation/sources.controller";
   ],
   controllers: [
     SourcesController,
+    ProcessingRunsController,
     KnowledgeProposalsController,
     MemoriesController,
   ],
@@ -68,6 +72,8 @@ import { SourcesController } from "./presentation/sources.controller";
     ListSourcesUseCase,
     GetSourceUseCase,
     ListSourceProcessingRunsUseCase,
+    ListBrainProcessingRunsUseCase,
+    GetBrainProcessingRunUseCase,
     ProcessingRetryRepository,
     RetryProcessingRunUseCase,
     SourceSubmittedV1Handler,

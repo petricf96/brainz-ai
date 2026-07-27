@@ -85,7 +85,9 @@ export class ProcessingRunExecutor implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    this.logger.log("Processing executor is disabled");
+    this.logger.warn(
+      "Processing executor is disabled (PROCESSING_EXECUTOR_ENABLED=false); PENDING ProcessingRuns will not be claimed",
+    );
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -129,7 +131,18 @@ export class ProcessingRunExecutor implements OnModuleInit, OnModuleDestroy {
       workerId: this.workerId,
     });
 
+    if (claimed.length === 0) {
+      return;
+    }
+
+    this.logger.log(
+      `ProcessingRun claimed ${claimed.length} run(s) (worker=${this.workerId})`,
+    );
+
     for (const run of claimed) {
+      this.logger.log(
+        `ProcessingRun claim id=${run.id} sourceId=${run.sourceId} brainId=${run.brainId} previousStatus=${run.previousStatus} attempt=${run.attemptNumber}`,
+      );
       await this.processClaimedRun(run, this.engine);
     }
   }
@@ -145,6 +158,10 @@ export class ProcessingRunExecutor implements OnModuleInit, OnModuleDestroy {
       const context = await this.loadAndValidateSource(run);
       organizationId = context.organizationId;
 
+      this.logger.log(
+        `ProcessingRun invoking provider runId=${run.id} sourceId=${run.sourceId}`,
+      );
+
       result = await this.executeWithTimeout(engine, {
         processingRunId: run.id,
         sourceId: run.sourceId,
@@ -155,7 +172,7 @@ export class ProcessingRunExecutor implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       const mapped = this.mapFailure(error);
       this.logger.warn(
-        `ProcessingRun ${run.id} failed with ${mapped.errorCode}: ${mapped.errorMessage}`,
+        `ProcessingRun failure runId=${run.id} errorCode=${mapped.errorCode} message=${mapped.errorMessage}`,
       );
 
       if (!organizationId) {
@@ -184,8 +201,12 @@ export class ProcessingRunExecutor implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(
           `Lost ownership while finalizing ProcessingRun ${run.id} as FAILED`,
         );
+        return;
       }
 
+      this.logger.warn(
+        `ProcessingRun finalized FAILED runId=${run.id} errorCode=${mapped.errorCode}`,
+      );
       return;
     }
 
@@ -203,7 +224,12 @@ export class ProcessingRunExecutor implements OnModuleInit, OnModuleDestroy {
       this.logger.warn(
         `Lost ownership while finalizing ProcessingRun ${run.id} as SUCCEEDED`,
       );
+      return;
     }
+
+    this.logger.log(
+      `ProcessingRun finalized SUCCEEDED runId=${run.id} provider=${result.provider} model=${result.model} proposals=${result.proposals.length}`,
+    );
   }
 
   private async executeWithTimeout(

@@ -24,14 +24,23 @@ Layout code lives under `apps/web/src/app/layout/`. UI primitives live under `ap
 ## Route hierarchy
 
 ```text
-/                          → redirect → default Brain overview (or /home)
+/                          → redirect → /home
 /home                      → Workspace Dashboard (organization-level)
 /brains/:brainId/:feature  → overview | sources | processing | proposals | memory
+/brains/:brainId/sources/:sourceId → Source detail (Sources MVP)
+/brains/:brainId/proposals → Knowledge Proposal queue
+/brains/:brainId/proposals/:proposalId → Proposal review
+/brains/:brainId/memory → Trusted Memory list
+/brains/:brainId/memory/:memoryId → Memory detail
 /settings                  → settings placeholder
 /dev/tokens                → design-token showcase (outside shell)
 ```
 
 Sidebar includes a restrained **Workspace** link to `/home`. Brain overview remains Brain-scoped and is not a duplicate of `/home`.
+
+Breadcrumbs for proposal detail: `Org → Brain → Proposals → Review`.  
+Breadcrumbs for memory detail: `Org → Brain → Memory → Detail`.  
+See [knowledge-proposals.md](./knowledge-proposals.md) and [memory.md](./memory.md). Switching Brain from Source, Proposal, or Memory detail drops to that feature’s list (entity ids are not portable).
 
 
 ## Responsive breakpoints
@@ -72,13 +81,13 @@ Uses token-backed `page-padding` and safe-area bottom padding.
 
 ## Organization and Brain context
 
-Catalog port: `apps/web/src/shared/workspace/workspace-catalog.ts`.
+Authoritative reference: [workspace-context.md](./workspace-context.md).
 
-- Production builds use an empty catalog (no fake org/Brain names)
-- Dev/Vitest may use fixtures for shell chrome only
-- Active Brain and feature are derived from the URL
-- Do not duplicate route state in React Context
-- Replace the catalog with authenticated server list APIs when they exist
+- Organizations and Brains come from authenticated workspace read APIs
+- `WorkspaceProvider` owns selected ids only; TanStack Query owns server data
+- Active Brain and feature are derived from the URL and reconciled with accessible lists
+- Switching Brain preserves the current feature route when possible
+- Do not store trusted authorization data in React context or localStorage
 
 ## Accessibility
 
@@ -101,11 +110,10 @@ Sidebar is a full-height peer (`h-[var(--app-height)]` shell). Top bar is sticky
 3. Reuse `PageContainer` / `PageHeader`.
 4. Keep nav labels in shell config (or later, server-driven nav) — do not hardcode palette classes.
 
-## Intentionally mocked
+## Intentionally deferred in the shell
 
-- Organization (Acme Knowledge) — no switching
-- Brains list — static
+- Organization / Brain creation UI
 - Help link — external placeholder
-- Feature pages — titles + surfaces only
+- Feature pages — titles + surfaces only (until each feature ships)
 
-Authenticated user comes from `/api/auth/me` (see [authentication.md](./authentication.md)). Theme preference may persist in `localStorage` as a non-sensitive UI preference.
+Authenticated user comes from `/api/auth/me` (see [authentication.md](./authentication.md)). Workspace org/brain names come from workspace read APIs (see [workspace-context.md](./workspace-context.md)). Theme preference may persist in `localStorage` as a non-sensitive UI preference.

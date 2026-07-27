@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { ListSourcesResponse } from "@brainz/contracts";
 import { PageContainer } from "@/app/layout/page-container";
 import { PageHeader } from "@/app/layout/page-header";
@@ -21,13 +21,7 @@ import {
 import { pendingProposalsQueryOptions } from "@/features/proposals/api/proposals-queries";
 import { sourcesQueryKeys } from "@/features/sources/api/sources-query-keys";
 import { sourcesListQueryOptions } from "@/features/sources/api/sources-queries";
-import { getWorkspaceCatalog } from "@/shared/workspace/workspace-catalog";
-import {
-  describeCatalogGap,
-  getBrainById,
-  resolveNavigationBrainId,
-  resolveQueryableBrainId,
-} from "@/shared/workspace/workspace-context";
+import { useWorkspace } from "@/features/workspace/session/workspace-provider";
 import { Button } from "@/ui/button";
 
 const ACTIVE_POLL_MS = 12_000;
@@ -53,14 +47,21 @@ function useDocumentVisible(): boolean {
 export function WorkspaceDashboardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const catalog = getWorkspaceCatalog();
-  const catalogGap = describeCatalogGap(catalog);
-  const navigationBrainId = resolveNavigationBrainId(catalog.defaultBrainId);
-  const queryBrainId = resolveQueryableBrainId(catalog.defaultBrainId);
-  const focusBrain = navigationBrainId
-    ? getBrainById(navigationBrainId)
-    : undefined;
+  const workspace = useWorkspace();
   const documentVisible = useDocumentVisible();
+
+  const workspaceState = workspace.state;
+  const queryBrainId =
+    workspaceState.status === "ready" ? workspaceState.brain.id : null;
+  const focusBrain =
+    workspaceState.status === "ready" ? workspaceState.brain : null;
+  const orgLabel =
+    workspace.selectedOrganization?.name ??
+    (workspaceState.status === "no-organizations"
+      ? null
+      : workspaceState.status === "loading-organizations"
+        ? null
+        : "Workspace");
 
   const activePollInterval = (status: "PENDING" | "RUNNING") => {
     if (!queryBrainId || !documentVisible) {
@@ -172,7 +173,117 @@ export function WorkspaceDashboardPage() {
     ? "Could not load recent sources."
     : null;
 
-  const orgLabel = catalog.organization?.name ?? "Workspace";
+  if (
+    workspace.state.status === "loading-organizations" ||
+    workspace.state.status === "loading-brains"
+  ) {
+    return (
+      <PageContainer
+        variant="standard"
+        className="section-stack py-[var(--page-padding-y)]"
+      >
+        <PageHeader
+          title="Workspace"
+          description="What needs attention, what is running, and what you can do next."
+        />
+        <div
+          className="rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3"
+          aria-busy="true"
+          aria-label="Loading workspace context"
+        >
+          <div className="h-4 w-48 animate-pulse rounded bg-muted" />
+          <div className="mt-2 h-3 w-64 animate-pulse rounded bg-muted/70" />
+        </div>
+        <DashboardSectionSkeleton />
+      </PageContainer>
+    );
+  }
+
+  if (workspace.state.status === "organizations-error") {
+    return (
+      <PageContainer
+        variant="standard"
+        className="section-stack py-[var(--page-padding-y)]"
+      >
+        <PageHeader
+          title="Workspace"
+          description="What needs attention, what is running, and what you can do next."
+        />
+        <DashboardSectionError
+          message="Could not load organizations for this account."
+          onRetry={workspace.retryOrganizations}
+        />
+      </PageContainer>
+    );
+  }
+
+  if (workspace.state.status === "no-organizations") {
+    return (
+      <PageContainer
+        variant="standard"
+        className="section-stack py-[var(--page-padding-y)]"
+      >
+        <PageHeader
+          title="Workspace"
+          description="What needs attention, what is running, and what you can do next."
+        />
+        <DashboardEmptyState
+          title="No workspace available"
+          description="This account does not have access to an organization yet. Create one through your onboarding flow, or ask an administrator to grant access."
+        />
+      </PageContainer>
+    );
+  }
+
+  if (workspace.state.status === "brains-error") {
+    return (
+      <PageContainer
+        variant="standard"
+        className="section-stack py-[var(--page-padding-y)]"
+      >
+        <PageHeader
+          title="Workspace"
+          description="What needs attention, what is running, and what you can do next."
+        />
+        <div className="rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3">
+          <p className="text-[length:var(--text-label)] text-text-secondary">
+            <span className="font-medium text-text-primary">
+              {workspace.state.organization.name}
+            </span>
+          </p>
+        </div>
+        <DashboardSectionError
+          message="Could not load Brains for this organization."
+          onRetry={workspace.retryBrains}
+        />
+      </PageContainer>
+    );
+  }
+
+  if (workspace.state.status === "no-brains") {
+    return (
+      <PageContainer
+        variant="standard"
+        className="section-stack py-[var(--page-padding-y)]"
+      >
+        <PageHeader
+          title="Workspace"
+          description="What needs attention, what is running, and what you can do next."
+        />
+        <div className="rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3">
+          <p className="text-[length:var(--text-label)] text-text-secondary">
+            <span className="font-medium text-text-primary">
+              {workspace.state.organization.name}
+            </span>
+          </p>
+        </div>
+        <DashboardEmptyState
+          title="No active Brains"
+          description="This organization has no accessible active Brains. Archived Brains are not shown in navigation. Operational dashboard data requires a Brain."
+        />
+      </PageContainer>
+    );
+  }
 
   return (
     <PageContainer
@@ -186,7 +297,9 @@ export function WorkspaceDashboardPage() {
 
       <div className="rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3">
         <p className="text-[length:var(--text-label)] text-text-secondary">
-          <span className="font-medium text-text-primary">{orgLabel}</span>
+          <span className="font-medium text-text-primary">
+            {orgLabel ?? workspace.state.organization.name}
+          </span>
           {focusBrain ? (
             <>
               {" · "}
@@ -197,19 +310,10 @@ export function WorkspaceDashboardPage() {
             </>
           ) : null}
         </p>
-        {catalogGap ? (
-          <p className="mt-1 text-[length:var(--text-caption)] text-text-muted">
-            {catalogGap}
-          </p>
-        ) : null}
-        {!queryBrainId ? (
-          <p className="mt-1 text-[length:var(--text-caption)] text-text-muted">
-            Operational lists require a real Brain id. Set{" "}
-            <code className="text-text-secondary">VITE_DASHBOARD_BRAIN_ID</code>{" "}
-            to a UUID for local full-stack verification, or wait for Brain list
-            endpoints.
-          </p>
-        ) : null}
+        <p className="mt-1 text-[length:var(--text-caption)] text-text-muted">
+          Organization is the primary workspace context. The focused Brain
+          scopes operational lists below.
+        </p>
       </div>
 
       <DashboardSection
@@ -218,12 +322,7 @@ export function WorkspaceDashboardPage() {
         description="Work that needs a human decision or recovery."
         count={queryBrainId ? attentionItems.length : undefined}
       >
-        {!queryBrainId ? (
-          <DashboardEmptyState
-            title="Attention unavailable"
-            description="Pending proposals and failed processing cannot be loaded without a queryable Brain."
-          />
-        ) : attentionLoading ? (
+        {attentionLoading ? (
           <DashboardSectionSkeleton />
         ) : attentionError && attentionItems.length === 0 ? (
           <DashboardSectionError
@@ -244,7 +343,7 @@ export function WorkspaceDashboardPage() {
               <AttentionItem
                 key={`${item.kind}-${item.id}`}
                 item={item}
-                brainId={queryBrainId}
+                brainId={queryBrainId!}
               />
             ))}
           </ul>
@@ -257,13 +356,20 @@ export function WorkspaceDashboardPage() {
           title="In progress"
           description="Sources currently queued or processing."
           count={queryBrainId ? inProgressItems.length : undefined}
+          actions={
+            queryBrainId ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link
+                  to="/brains/$brainId/processing"
+                  params={{ brainId: queryBrainId }}
+                >
+                  View all runs
+                </Link>
+              </Button>
+            ) : undefined
+          }
         >
-          {!queryBrainId ? (
-            <DashboardEmptyState
-              title="Processing unavailable"
-              description="Active processing cannot be loaded without a queryable Brain."
-            />
-          ) : inProgressLoading ? (
+          {inProgressLoading ? (
             <DashboardSectionSkeleton rows={2} />
           ) : inProgressError && inProgressItems.length === 0 ? (
             <DashboardSectionError
@@ -284,7 +390,7 @@ export function WorkspaceDashboardPage() {
                 <ProcessingStatusRow
                   key={item.id}
                   item={item}
-                  brainId={queryBrainId}
+                  brainId={queryBrainId!}
                 />
               ))}
             </ul>
@@ -296,12 +402,7 @@ export function WorkspaceDashboardPage() {
           title="Recent sources"
           description="Newest sources in the focused Brain. Not a full activity feed."
         >
-          {!queryBrainId ? (
-            <DashboardEmptyState
-              title="Recent sources unavailable"
-              description="Source history cannot be loaded without a queryable Brain."
-            />
-          ) : recentLoading ? (
+          {recentLoading ? (
             <DashboardSectionSkeleton rows={2} />
           ) : recentError ? (
             <DashboardSectionError
@@ -315,13 +416,13 @@ export function WorkspaceDashboardPage() {
               title="No sources yet"
               description="This Brain has no Sources yet."
               action={
-                navigationBrainId
+                queryBrainId
                   ? {
                       label: "Open Sources",
                       onClick: () => {
                         void navigate({
                           to: "/brains/$brainId/sources",
-                          params: { brainId: navigationBrainId },
+                          params: { brainId: queryBrainId },
                         });
                       },
                     }
@@ -334,7 +435,7 @@ export function WorkspaceDashboardPage() {
                 <RecentSourceItem
                   key={item.id}
                   item={item}
-                  brainId={queryBrainId}
+                  brainId={queryBrainId!}
                 />
               ))}
             </ul>
@@ -347,12 +448,12 @@ export function WorkspaceDashboardPage() {
         title="Quick actions"
         description="Navigate to work that already has a route."
       >
-        {navigationBrainId ? (
-          <QuickActions brainId={navigationBrainId} />
+        {queryBrainId ? (
+          <QuickActions brainId={queryBrainId} />
         ) : (
           <DashboardEmptyState
             title="No Brain selected"
-            description="Quick actions appear once a Brain is available in the workspace catalog."
+            description="Quick actions appear once a Brain is available."
           />
         )}
       </DashboardSection>

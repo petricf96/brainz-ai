@@ -10,16 +10,26 @@ import {
   testUser,
 } from "@/test/auth-test-utils";
 import { getAccessToken } from "@/api/client/access-token-store";
-import { DEFAULT_BRAIN_ID } from "@/shared/config/shell-navigation";
+import {
+  defaultWorkspaceResponses,
+  TEST_BRAIN_ID,
+} from "@/test/workspace-test-utils";
 
 function mockFetch(
   handler: (url: string, init?: RequestInit) => Promise<Response> | Response,
 ) {
+  const workspace = defaultWorkspaceResponses();
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      return Promise.resolve(handler(url, init));
+      return Promise.resolve(handler(url, init)).then((response) => {
+        if (response.status !== 404) {
+          return response;
+        }
+        const workspaceResponse = workspace(url);
+        return workspaceResponse ?? response;
+      });
     }),
   );
 }
@@ -84,11 +94,12 @@ describe("authentication foundation", () => {
       return jsonResponse({}, 404);
     });
 
-    renderApp(`/brains/${DEFAULT_BRAIN_ID}/overview`);
+    renderApp(`/brains/${TEST_BRAIN_ID}/overview`);
 
     expect(
       await screen.findByRole("heading", { name: "Overview" }),
     ).toBeInTheDocument();
+    expect(screen.getAllByText("Acme Corp").length).toBeGreaterThan(0);
     expect(screen.getByText(testUser.displayName)).toBeInTheDocument();
     expect(getAccessToken()).toBe("test-access-token");
   });
@@ -105,7 +116,7 @@ describe("authentication foundation", () => {
     renderApp("/login");
 
     expect(
-      await screen.findByRole("heading", { name: "Overview" }),
+      await screen.findByRole("heading", { name: "Workspace" }),
     ).toBeInTheDocument();
   });
 
@@ -187,7 +198,7 @@ describe("authentication foundation", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Overview" }),
+      await screen.findByRole("heading", { name: "Workspace" }),
     ).toBeInTheDocument();
     expect(getAccessToken()).toBe("login-token");
     expect(window.localStorage.getItem("accessToken")).toBeNull();
@@ -259,7 +270,7 @@ describe("authentication foundation", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(
-      await screen.findByRole("heading", { name: "Overview" }),
+      await screen.findByRole("heading", { name: "Workspace" }),
     ).toBeInTheDocument();
     expect(getAccessToken()).toBe("register-token");
   });
@@ -303,6 +314,7 @@ describe("authentication foundation", () => {
 
   it("logs out, clears local auth state, and returns to login", async () => {
     const user = userEvent.setup();
+    const workspace = defaultWorkspaceResponses();
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -315,7 +327,7 @@ describe("authentication foundation", () => {
           return new Response(null, { status: 204 });
         }
 
-        return jsonResponse({}, 404);
+        return workspace(url) ?? jsonResponse({}, 404);
       },
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -432,7 +444,7 @@ describe("ApplicationShell (authenticated)", () => {
   });
 
   it("marks the active feature navigation item", async () => {
-    renderApp(`/brains/${DEFAULT_BRAIN_ID}/sources`);
+    renderApp(`/brains/${TEST_BRAIN_ID}/sources`);
 
     expect(
       await screen.findByRole("heading", { name: "Sources" }),
@@ -452,7 +464,7 @@ describe("ApplicationShell (authenticated)", () => {
 
   it("closes the mobile drawer after selecting a route", async () => {
     const user = userEvent.setup();
-    renderApp(`/brains/${DEFAULT_BRAIN_ID}/overview`);
+    renderApp(`/brains/${TEST_BRAIN_ID}/overview`);
 
     await screen.findByRole("heading", { name: "Overview" });
     await user.click(

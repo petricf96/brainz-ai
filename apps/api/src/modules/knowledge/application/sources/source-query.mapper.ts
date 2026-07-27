@@ -1,5 +1,8 @@
 import type {
+  BrainProcessingRunDetail,
+  BrainProcessingRunSummary,
   ProcessingRunListItem,
+  ProcessingRunRetryEligibility,
   ProcessingRunStatus,
   ProcessingRunSummary,
   ProcessingRunTrigger,
@@ -74,6 +77,115 @@ export function mapProcessingRunSummary(run: {
     startedAt: run.startedAt?.toISOString() ?? null,
     completedAt: run.completedAt?.toISOString() ?? null,
     failedAt: run.failedAt?.toISOString() ?? null,
+  };
+}
+
+export function mapBrainProcessingRunSummary(run: {
+  id: string;
+  brainId: string;
+  status: ProcessingRunStatus;
+  trigger: ProcessingRunTrigger;
+  attemptNumber: number;
+  provider: string | null;
+  model: string | null;
+  errorCode: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  failedAt: Date | null;
+  source: {
+    id: string;
+    title: string | null;
+  };
+  _count: { knowledgeProposals: number };
+}): BrainProcessingRunSummary {
+  return {
+    id: run.id,
+    brainId: run.brainId,
+    source: {
+      id: run.source.id,
+      title: run.source.title,
+    },
+    status: run.status,
+    trigger: run.trigger,
+    attemptNumber: run.attemptNumber,
+    provider: run.provider,
+    model: run.model,
+    error:
+      run.errorCode === null
+        ? null
+        : {
+            code: run.errorCode,
+          },
+    proposalCount: run._count.knowledgeProposals,
+    createdAt: run.createdAt.toISOString(),
+    startedAt: run.startedAt?.toISOString() ?? null,
+    completedAt: run.completedAt?.toISOString() ?? null,
+    failedAt: run.failedAt?.toISOString() ?? null,
+  };
+}
+
+export function mapBrainProcessingRunDetail(run: {
+  id: string;
+  brainId: string;
+  status: ProcessingRunStatus;
+  trigger: ProcessingRunTrigger;
+  attemptNumber: number;
+  provider: string | null;
+  model: string | null;
+  errorCode: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  failedAt: Date | null;
+  cancelledAt: Date | null;
+  source: {
+    id: string;
+    title: string | null;
+    status: SourceStatus;
+  };
+  knowledgeProposals: Array<{
+    id: string;
+    title: string;
+    type: "FACT" | "DECISION" | "PROCEDURE";
+    status: "PENDING_REVIEW" | "APPROVED" | "REJECTED";
+    createdAt: Date;
+  }>;
+  retryEligibility: ProcessingRunRetryEligibility;
+}): BrainProcessingRunDetail {
+  return {
+    id: run.id,
+    brainId: run.brainId,
+    source: {
+      id: run.source.id,
+      title: run.source.title,
+      status: run.source.status,
+    },
+    status: run.status,
+    trigger: run.trigger,
+    attemptNumber: run.attemptNumber,
+    provider: run.provider,
+    model: run.model,
+    error:
+      run.errorCode === null
+        ? null
+        : {
+            code: run.errorCode,
+          },
+    proposalCount: run.knowledgeProposals.length,
+    proposals: run.knowledgeProposals.map((proposal) => ({
+      id: proposal.id,
+      title: proposal.title,
+      type: proposal.type,
+      status: proposal.status,
+      createdAt: proposal.createdAt.toISOString(),
+    })),
+    retryEligibility: run.retryEligibility,
+    createdAt: run.createdAt.toISOString(),
+    startedAt: run.startedAt?.toISOString() ?? null,
+    completedAt: run.completedAt?.toISOString() ?? null,
+    failedAt: run.failedAt?.toISOString() ?? null,
+    cancelledAt: run.cancelledAt?.toISOString() ?? null,
   };
 }
 

@@ -15,7 +15,6 @@ import {
   useAuthSession,
 } from "@/features/auth/session/auth-session-provider";
 import { isApiError } from "@/api/errors/api-error";
-import { getDefaultBrainId } from "@/shared/config/shell-navigation";
 
 export function LoginForm() {
   const { login } = useAuthSession();
@@ -35,15 +34,7 @@ export function LoginForm() {
 
     try {
       await login(values);
-      const brainId = getDefaultBrainId();
-      if (brainId) {
-        await navigate({
-          to: "/brains/$brainId/overview",
-          params: { brainId },
-        });
-      } else {
-        await navigate({ to: "/home" });
-      }
+      await navigate({ to: "/home" });
     } catch (error) {
       if (isApiError(error)) {
         for (const [field, messages] of Object.entries(error.fieldErrors)) {

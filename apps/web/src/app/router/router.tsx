@@ -17,18 +17,30 @@ import {
   SessionBootstrapScreen,
   SessionUnavailableScreen,
 } from "@/features/auth/components/session-status-screens";
-import {
-  getBrainById,
-  getDefaultBrainId,
-} from "@/shared/config/shell-navigation";
-import { isUuid } from "@/shared/lib/is-uuid";
+import { SourcesPage } from "@/features/sources/pages/sources-page";
+import { SourceDetailPage } from "@/features/sources/pages/source-detail-route";
+import { validateSourcesSearch } from "@/features/sources/model/source-filters";
+import { ProposalsPage } from "@/features/proposals/pages/proposals-page";
+import { ProposalReviewPage } from "@/features/proposals/pages/proposal-review-route";
+import { validateProposalsSearch } from "@/features/proposals/model/proposal-filters";
+import { MemoriesPage } from "@/features/memories/pages/memories-page";
+import { MemoryDetailPage } from "@/features/memories/pages/memory-detail-route";
+import { validateMemoriesSearch } from "@/features/memories/model/memory-filters";
+import { ProcessingPage } from "@/features/processing/pages/processing-page";
+import { ProcessingRunDetailPage } from "@/features/processing/pages/processing-run-detail-route";
+import { validateProcessingSearch } from "@/features/processing/model/processing-filters";
 import { useAuthSession } from "@/features/auth/session/auth-session-provider";
+import { WorkspaceProvider } from "@/features/workspace/session/workspace-provider";
+import { isUuid } from "@/shared/lib/is-uuid";
 
 /**
  * Route protection derives from AuthSessionProvider (React context), not a
  * duplicated router-context copy. Root gates on bootstrap; public/app layouts
  * redirect using the same canonical status. Future permission checks can wrap
  * feature routes the same way without inventing a second auth source of truth.
+ *
+ * Workspace org/brain selection resolves inside the authenticated shell —
+ * root and post-login always prefer `/home` rather than a fixture Brain.
  */
 const rootRoute = createRootRoute({
   component: RootComponent,
@@ -48,30 +60,11 @@ function RootComponent() {
   return <Outlet />;
 }
 
-function authenticatedEntryRedirect() {
-  const brainId = getDefaultBrainId();
-  if (!brainId) {
-    return redirect({ to: "/home" });
-  }
-
-  return redirect({
-    to: "/brains/$brainId/overview",
-    params: { brainId },
-  });
-}
-
 function PublicLayout() {
   const auth = useAuthSession();
-  const brainId = getDefaultBrainId();
 
   if (auth.status === "authenticated") {
-    if (!brainId) {
-      return <Navigate to="/home" replace />;
-    }
-
-    return (
-      <Navigate to="/brains/$brainId/overview" params={{ brainId }} replace />
-    );
+    return <Navigate to="/home" replace />;
   }
 
   return <Outlet />;
@@ -88,7 +81,11 @@ function AuthenticatedLayout() {
     return <SessionBootstrapScreen />;
   }
 
-  return <ApplicationShell />;
+  return (
+    <WorkspaceProvider>
+      <ApplicationShell />
+    </WorkspaceProvider>
+  );
 }
 
 const publicLayoutRoute = createRoute({
@@ -119,7 +116,7 @@ const indexRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "/",
   beforeLoad: () => {
-    throw authenticatedEntryRedirect();
+    throw redirect({ to: "/home" });
   },
 });
 
@@ -133,24 +130,10 @@ const brainRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "/brains/$brainId",
   beforeLoad: ({ params }) => {
-    if (getBrainById(params.brainId)) {
-      return;
+    // Structural guard only — access is reconciled by WorkspaceProvider + BrainRouteGate.
+    if (!isUuid(params.brainId)) {
+      throw redirect({ to: "/home" });
     }
-
-    // Allow direct navigation to UUID brains until a detail API exists.
-    if (isUuid(params.brainId)) {
-      return;
-    }
-
-    const fallback = getDefaultBrainId();
-    if (fallback) {
-      throw redirect({
-        to: "/brains/$brainId/overview",
-        params: { brainId: fallback },
-      });
-    }
-
-    throw redirect({ to: "/home" });
   },
   component: () => <Outlet />,
 });
@@ -184,37 +167,53 @@ const overviewRoute = createRoute({
 const sourcesRoute = createRoute({
   getParentRoute: () => brainRoute,
   path: "/sources",
-  component: brainFeaturePage(
-    "Sources",
-    "Knowledge sources for this Brain. Tables will use the wide page layout.",
-  ),
+  validateSearch: validateSourcesSearch,
+  component: SourcesPage,
+});
+
+const sourceDetailRoute = createRoute({
+  getParentRoute: () => brainRoute,
+  path: "/sources/$sourceId",
+  component: SourceDetailPage,
+});
+
+const processingDetailRoute = createRoute({
+  getParentRoute: () => brainRoute,
+  path: "/processing/$processingRunId",
+  component: ProcessingRunDetailPage,
 });
 
 const processingRoute = createRoute({
   getParentRoute: () => brainRoute,
   path: "/processing",
-  component: brainFeaturePage(
-    "Processing",
-    "Processing runs and pipeline status for submitted sources.",
-  ),
+  validateSearch: validateProcessingSearch,
+  component: ProcessingPage,
 });
 
 const proposalsRoute = createRoute({
   getParentRoute: () => brainRoute,
   path: "/proposals",
-  component: brainFeaturePage(
-    "Proposals",
-    "Knowledge proposals awaiting human review — PR-like, not chat-like.",
-  ),
+  validateSearch: validateProposalsSearch,
+  component: ProposalsPage,
+});
+
+const proposalDetailRoute = createRoute({
+  getParentRoute: () => brainRoute,
+  path: "/proposals/$proposalId",
+  component: ProposalReviewPage,
 });
 
 const memoryRoute = createRoute({
   getParentRoute: () => brainRoute,
   path: "/memory",
-  component: brainFeaturePage(
-    "Memory",
-    "Approved memories stored in this Brain.",
-  ),
+  validateSearch: validateMemoriesSearch,
+  component: MemoriesPage,
+});
+
+const memoryDetailRoute = createRoute({
+  getParentRoute: () => brainRoute,
+  path: "/memory/$memoryId",
+  component: MemoryDetailPage,
 });
 
 const settingsRoute = createRoute({
@@ -238,9 +237,13 @@ const routeTree = rootRoute.addChildren([
     brainRoute.addChildren([
       overviewRoute,
       sourcesRoute,
+      sourceDetailRoute,
+      processingDetailRoute,
       processingRoute,
       proposalsRoute,
+      proposalDetailRoute,
       memoryRoute,
+      memoryDetailRoute,
     ]),
     settingsRoute,
   ]),

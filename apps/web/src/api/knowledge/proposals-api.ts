@@ -1,7 +1,12 @@
 import type {
+  ApproveKnowledgeProposalRequest,
+  ApproveKnowledgeProposalResponse,
+  GetKnowledgeProposalResponse,
   KnowledgeProposalStatus,
   KnowledgeProposalType,
   ListKnowledgeProposalsResponse,
+  RejectKnowledgeProposalRequest,
+  RejectKnowledgeProposalResponse,
 } from "@brainz/contracts";
 import { httpRequest } from "@/api/client/http-client";
 
@@ -49,5 +54,44 @@ export async function listKnowledgeProposalsRequest(
   return httpRequest<ListKnowledgeProposalsResponse>(
     `/api/brains/${brainId}/knowledge-proposals${toQuery(query)}`,
     { method: "GET", signal },
+  );
+}
+
+export async function getKnowledgeProposalRequest(
+  brainId: string,
+  proposalId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<GetKnowledgeProposalResponse> {
+  return httpRequest<GetKnowledgeProposalResponse>(
+    `/api/brains/${brainId}/knowledge-proposals/${proposalId}`,
+    { method: "GET", signal: options.signal },
+  );
+}
+
+export async function approveKnowledgeProposalRequest(
+  brainId: string,
+  proposalId: string,
+  body: ApproveKnowledgeProposalRequest,
+): Promise<ApproveKnowledgeProposalResponse> {
+  return httpRequest<ApproveKnowledgeProposalResponse>(
+    `/api/brains/${brainId}/knowledge-proposals/${proposalId}/approve`,
+    {
+      method: "POST",
+      body,
+    },
+  );
+}
+
+export async function rejectKnowledgeProposalRequest(
+  brainId: string,
+  proposalId: string,
+  body: RejectKnowledgeProposalRequest,
+): Promise<RejectKnowledgeProposalResponse> {
+  return httpRequest<RejectKnowledgeProposalResponse>(
+    `/api/brains/${brainId}/knowledge-proposals/${proposalId}/reject`,
+    {
+      method: "POST",
+      body,
+    },
   );
 }

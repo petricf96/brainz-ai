@@ -2,7 +2,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { AppSidebar } from "@/app/layout/app-sidebar";
 import type { BrainFeatureKey } from "@/shared/types/shell-navigation";
 import type { AuthenticatedUser } from "@brainz/contracts";
-import { getWorkspaceCatalog } from "@/shared/workspace/workspace-catalog";
+import { useWorkspace } from "@/features/workspace/session/workspace-provider";
 
 type MobileNavigationProps = {
   open: boolean;
@@ -27,8 +27,8 @@ export function MobileNavigation({
   activeSecondary,
   workspaceActive,
 }: MobileNavigationProps) {
-  const orgName =
-    getWorkspaceCatalog().organization?.name ?? "your workspace";
+  const { selectedOrganization } = useWorkspace();
+  const orgName = selectedOrganization?.name ?? "your workspace";
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

@@ -2,20 +2,11 @@ import type {
   BrainFeatureNavItem,
   SecondaryNavItem,
 } from "@/shared/types/shell-navigation";
-import {
-  getBrainById,
-  getDefaultBrainId,
-} from "@/shared/workspace/workspace-context";
-import { getWorkspaceCatalog } from "@/shared/workspace/workspace-catalog";
 
 /**
  * Static shell navigation chrome (feature labels, secondary links).
- * Organization/Brain entities come from the workspace catalog port.
+ * Organization and Brain entities come from the workspace context APIs.
  */
-
-/** @deprecated Prefer getDefaultBrainId() — kept for gradual migration in tests. */
-export const DEFAULT_BRAIN_ID =
-  getWorkspaceCatalog().defaultBrainId ?? "fixture-brain-product";
 
 export const BRAIN_FEATURE_NAV: readonly BrainFeatureNavItem[] = [
   { key: "overview", label: "Overview", pathSegment: "overview" },
@@ -34,8 +25,6 @@ export const SECONDARY_NAV: readonly SecondaryNavItem[] = [
     external: true,
   },
 ] as const;
-
-export { getBrainById, getDefaultBrainId };
 
 export function brainFeaturePath(
   brainId: string,

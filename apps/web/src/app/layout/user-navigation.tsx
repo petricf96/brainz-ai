@@ -12,6 +12,7 @@ import {
 } from "@/ui/dropdown-menu";
 import { userInitials } from "@/features/auth/session/auth-session.types";
 import { useAuthSession } from "@/features/auth/session/auth-session-provider";
+import { clearWorkspaceSelection } from "@/features/workspace/model/workspace-selection-storage";
 import { cn } from "@/shared/lib/utils";
 
 type UserNavigationProps = {
@@ -25,7 +26,9 @@ export function UserNavigation({ user, className }: UserNavigationProps) {
   const queryClient = useQueryClient();
 
   const onLogout = async () => {
+    const userId = user.id;
     await logout();
+    clearWorkspaceSelection(userId);
     queryClient.clear();
     await navigate({ to: "/login" });
   };

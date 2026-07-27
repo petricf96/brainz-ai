@@ -11,8 +11,8 @@ export function RecentSourceItem({ item, brainId }: RecentSourceItemProps) {
   return (
     <li>
       <Link
-        to="/brains/$brainId/sources"
-        params={{ brainId }}
+        to="/brains/$brainId/sources/$sourceId"
+        params={{ brainId, sourceId: item.id }}
         className={cn(
           "flex min-h-12 flex-col gap-1 rounded-[var(--radius)] border border-border bg-surface px-3 py-3 transition-colors",
           "hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between",

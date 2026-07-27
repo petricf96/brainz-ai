@@ -20,7 +20,8 @@ Development
 ```
 
 - Unauthenticated users are redirected from the `app` layout to `/login` via `Navigate` driven by `AuthSessionProvider` status (not a second router-context auth copy).
-- Authenticated users hitting `/login` or `/register` are redirected into the app the same way.
+- Authenticated users hitting `/login` or `/register` are redirected to `/home`.
+- Successful login/register also navigates to `/home`. Workspace org/brain resolution happens inside the protected shell (see [workspace-context.md](./workspace-context.md)) and does not block auth completion.
 - While status is `checking`, the root route renders a bootstrap screen and does not mount the shell — protected content does not flash.
 - Future permission checks should wrap feature routes with the same canonical session status (or derived claims from `/auth/me`), not invent parallel identity state.
 
@@ -76,11 +77,13 @@ Refresh failure
 
 ```text
 POST /api/auth/logout (credentials)
+  → clear workspace selection persistence
   → clear local auth state (even if network fails)
+  → QueryClient.clear()
   → /login
 ```
 
-There is no TanStack Query user cache yet; when one is introduced, logout must invalidate user-scoped queries without clearing unrelated public cache.
+`/auth/me` remains identity-only. Workspace context is loaded separately after authentication.
 
 ## Single-flight refresh
 

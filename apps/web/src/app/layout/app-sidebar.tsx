@@ -8,7 +8,7 @@ import { BrainSelector } from "@/app/layout/brain-selector";
 import { PrimaryNavigation } from "@/app/layout/primary-navigation";
 import { SecondaryNavigation } from "@/app/layout/secondary-navigation";
 import { UserNavigation } from "@/app/layout/user-navigation";
-import { getWorkspaceCatalog } from "@/shared/workspace/workspace-catalog";
+import { useWorkspace } from "@/features/workspace/session/workspace-provider";
 import { cn } from "@/shared/lib/utils";
 
 type AppSidebarProps = {
@@ -32,7 +32,8 @@ export function AppSidebar({
   className,
   id,
 }: AppSidebarProps) {
-  const catalog = getWorkspaceCatalog();
+  const { selectedBrainId, isWorkspaceReady } = useWorkspace();
+  const navigationBrainId = activeBrainId ?? selectedBrainId;
 
   return (
     <div
@@ -50,7 +51,7 @@ export function AppSidebar({
         >
           BRAINZ
         </Link>
-        <OrganizationSwitcher organization={catalog.organization} />
+        <OrganizationSwitcher />
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
@@ -67,21 +68,20 @@ export function AppSidebar({
                 : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
             )}
           >
-            <LayoutDashboard className="size-4 shrink-0 opacity-80" aria-hidden="true" />
+            <LayoutDashboard
+              className="size-4 shrink-0 opacity-80"
+              aria-hidden="true"
+            />
             <span>Workspace</span>
           </Link>
         </nav>
 
-        <BrainSelector
-          brains={catalog.brains}
-          activeBrainId={activeBrainId}
-          onNavigate={onNavigate}
-        />
-        {activeBrainId ? (
+        <BrainSelector onNavigate={onNavigate} />
+        {navigationBrainId && isWorkspaceReady ? (
           <>
             <Separator className="bg-sidebar-border" />
             <PrimaryNavigation
-              brainId={activeBrainId}
+              brainId={navigationBrainId}
               activeFeature={activeFeature}
               onNavigate={onNavigate}
             />

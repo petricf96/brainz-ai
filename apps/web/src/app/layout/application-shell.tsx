@@ -3,21 +3,13 @@ import { Outlet, useRouterState } from "@tanstack/react-router";
 import { AppSidebar } from "@/app/layout/app-sidebar";
 import { MobileNavigation } from "@/app/layout/mobile-navigation";
 import { TopBar } from "@/app/layout/top-bar";
-import {
-  BRAIN_FEATURE_NAV,
-  getBrainById,
-  getDefaultBrainId,
-} from "@/shared/config/shell-navigation";
+import { BRAIN_FEATURE_NAV } from "@/shared/config/shell-navigation";
 import type { BrainFeatureKey } from "@/shared/types/shell-navigation";
-import { getWorkspaceCatalog } from "@/shared/workspace/workspace-catalog";
 import { TooltipProvider } from "@/ui/tooltip";
 import { useAuthSession } from "@/features/auth/session/auth-session-provider";
-
-const FEATURE_KEYS = new Set(BRAIN_FEATURE_NAV.map((item) => item.key));
-
-function isBrainFeatureKey(value: string): value is BrainFeatureKey {
-  return FEATURE_KEYS.has(value as BrainFeatureKey);
-}
+import { BrainRouteGate } from "@/features/workspace/components/brain-route-gate";
+import { isBrainFeatureKey } from "@/features/workspace/model/brain-route";
+import { useWorkspace } from "@/features/workspace/session/workspace-provider";
 
 /**
  * Application shell: desktop sidebar + mobile drawer + top bar + outlet.
@@ -27,13 +19,23 @@ function isBrainFeatureKey(value: string): value is BrainFeatureKey {
  */
 export function ApplicationShell() {
   const { user } = useAuthSession();
+  const workspace = useWorkspace();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const context = resolveShellContext(pathname);
+  const context = resolveShellContext(pathname, workspace);
 
   if (!user) {
     return null;
   }
+
+  const outlet =
+    context.isBrainRoute ? (
+      <BrainRouteGate status={workspace.routeBrainStatus}>
+        <Outlet />
+      </BrainRouteGate>
+    ) : (
+      <Outlet />
+    );
 
   return (
     <TooltipProvider>
@@ -67,9 +69,7 @@ export function ApplicationShell() {
             breadcrumb={context.breadcrumb}
             onOpenMobileNav={() => setMobileNavOpen(true)}
           />
-          <main className="min-h-0 flex-1 overflow-y-auto">
-            <Outlet />
-          </main>
+          <main className="min-h-0 flex-1 overflow-y-auto">{outlet}</main>
         </div>
       </div>
     </TooltipProvider>
@@ -83,12 +83,19 @@ type ShellContext = {
   workspaceActive?: boolean;
   title: string;
   breadcrumb: string[];
+  isBrainRoute: boolean;
 };
 
-function resolveShellContext(pathname: string): ShellContext {
-  const catalog = getWorkspaceCatalog();
-  const orgName = catalog.organization?.name ?? "Workspace";
-  const defaultBrainId = getDefaultBrainId();
+function resolveShellContext(
+  pathname: string,
+  workspace: ReturnType<typeof useWorkspace>,
+): ShellContext {
+  const orgName =
+    workspace.selectedOrganization?.name ??
+    (workspace.state.status === "loading-organizations"
+      ? "Workspace"
+      : "Workspace");
+  const defaultBrainId = workspace.selectedBrainId;
 
   if (pathname === "/home" || pathname === "/") {
     return {
@@ -96,6 +103,7 @@ function resolveShellContext(pathname: string): ShellContext {
       workspaceActive: true,
       title: "Workspace",
       breadcrumb: [orgName, "Workspace"],
+      isBrainRoute: false,
     };
   }
 
@@ -105,15 +113,32 @@ function resolveShellContext(pathname: string): ShellContext {
       activeSecondary: "settings",
       title: "Settings",
       breadcrumb: [orgName, "Settings"],
+      isBrainRoute: false,
     };
   }
 
   const brainMatch = pathname.match(/^\/brains\/([^/]+)(?:\/([^/]+))?/);
 
   if (brainMatch) {
-    const brainId = brainMatch[1];
+    const brainId = brainMatch[1]!;
     const featureSegment = brainMatch[2] ?? "overview";
-    const brain = getBrainById(brainId);
+    const isProcessingDetail = featureSegment === "processing" && Boolean(
+      pathname.match(/^\/brains\/[^/]+\/processing\/[^/]+/),
+    );
+    const isSourceDetail = featureSegment === "sources" && Boolean(
+      pathname.match(/^\/brains\/[^/]+\/sources\/[^/]+/),
+    );
+    const isProposalDetail = featureSegment === "proposals" && Boolean(
+      pathname.match(/^\/brains\/[^/]+\/proposals\/[^/]+/),
+    );
+    const isMemoryDetail = featureSegment === "memory" && Boolean(
+      pathname.match(/^\/brains\/[^/]+\/memory\/[^/]+/),
+    );
+    const brain =
+      workspace.brains.find((item) => item.id === brainId) ??
+      (workspace.selectedBrain?.id === brainId
+        ? workspace.selectedBrain
+        : null);
     const feature = isBrainFeatureKey(featureSegment)
       ? featureSegment
       : "overview";
@@ -121,11 +146,34 @@ function resolveShellContext(pathname: string): ShellContext {
       BRAIN_FEATURE_NAV.find((item) => item.key === feature)?.label ??
       "Overview";
 
+    const brainName =
+      brain?.name ??
+      (workspace.routeBrainStatus.status === "archived"
+        ? workspace.routeBrainStatus.name
+        : "Brain");
+
     return {
-      activeBrainId: brain?.id ?? brainId,
+      activeBrainId: brainId,
       activeFeature: feature,
-      title: featureLabel,
-      breadcrumb: [orgName, brain?.name ?? "Brain", featureLabel],
+      title: isSourceDetail
+        ? "Source"
+        : isProcessingDetail
+          ? "Processing run"
+          : isProposalDetail
+          ? "Proposal review"
+          : isMemoryDetail
+            ? "Memory detail"
+            : featureLabel,
+      breadcrumb: isSourceDetail
+        ? [orgName, brainName, "Sources", "Detail"]
+        : isProcessingDetail
+          ? [orgName, brainName, "Processing", "Run"]
+          : isProposalDetail
+          ? [orgName, brainName, "Proposals", "Review"]
+          : isMemoryDetail
+            ? [orgName, brainName, "Memory", "Detail"]
+            : [orgName, brainName, featureLabel],
+      isBrainRoute: true,
     };
   }
 
@@ -133,5 +181,6 @@ function resolveShellContext(pathname: string): ShellContext {
     activeBrainId: defaultBrainId,
     title: "BRAINZ",
     breadcrumb: [orgName],
+    isBrainRoute: false,
   };
 }

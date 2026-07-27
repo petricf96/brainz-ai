@@ -15,6 +15,25 @@ export type {
 export type { CreateBrainResponse } from "./create-brain";
 export type { CreateOrganizationResponse } from "./create-organization";
 export type {
+  BrainProcessingRunDetail,
+  GetBrainProcessingRunResponse,
+  ProcessingRunProposalSummary,
+  ProcessingRunRetryEligibility,
+} from "./get-brain-processing-run";
+export type { GetBrainResponse, BrainDetail } from "./get-brain";
+export type {
+  BrainAccessRole,
+  BrainListItem,
+  BrainStatus,
+  ListOrganizationBrainsResponse,
+} from "./list-organization-brains";
+export type {
+  ListOrganizationsResponse,
+  OrganizationListItem,
+  OrganizationRole,
+  OrganizationStatus,
+} from "./list-organizations";
+export type {
   GetKnowledgeProposalResponse,
   KnowledgeProposalDetail,
 } from "./get-knowledge-proposal";
@@ -31,6 +50,10 @@ export type {
   ListMemoriesResponse,
   MemoryListItem,
 } from "./list-memories";
+export type {
+  BrainProcessingRunSummary,
+  ListBrainProcessingRunsResponse,
+} from "./list-brain-processing-runs";
 export type {
   ListSourceProcessingRunsResponse,
   ProcessingRunListItem,
