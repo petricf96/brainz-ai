@@ -5,11 +5,11 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from "@nestjs/common";
+import { sanitizeSensitiveError } from "../../sensitive-error/sanitize-sensitive-error";
 import { OutboxHandlerRegistry } from "../application/outbox-handler.registry";
 import type { OutboxMessageEnvelope } from "../application/outbox-message-envelope";
 import { OutboxRepository } from "../persistence/outbox.repository";
 import { OUTBOX_CONFIG, type OutboxConfig } from "./outbox.config";
-import { sanitizeOutboxError } from "./outbox.error-sanitizer";
 import { calculateOutboxRetryDelayMs } from "./outbox.retry-policy";
 import { createOutboxWorkerId } from "./outbox.worker-id";
 
@@ -29,6 +29,10 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
 
   get isPolling(): boolean {
     return this.intervalHandle !== undefined;
+  }
+
+  get workerIdValue(): string {
+    return this.workerId;
   }
 
   onModuleInit(): void {
@@ -69,7 +73,7 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       this.logger.error(
         "Unexpected outbox poll failure",
-        error instanceof Error ? error.message : "Unknown error",
+        sanitizeSensitiveError(error),
       );
     } finally {
       this.tickInProgress = false;
@@ -114,7 +118,18 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
 
     try {
       await handler.handle(message);
-      await this.repository.markProcessed(message.id);
+      const finalized = await this.repository.markProcessed({
+        messageId: message.id,
+        workerId: this.workerId,
+      });
+
+      if (!finalized) {
+        this.logger.warn(
+          `Lost ownership while finalizing Outbox message ${message.id} (${message.eventName}) as PROCESSED`,
+        );
+        return;
+      }
+
       this.logger.log(
         `Outbox message processed successfully id=${message.id} event=${message.eventName}`,
       );
@@ -127,17 +142,25 @@ export class OutboxProcessor implements OnModuleInit, OnModuleDestroy {
     message: OutboxMessageEnvelope,
     error: unknown,
   ): Promise<void> {
-    const lastError = sanitizeOutboxError(error);
+    const lastError = sanitizeSensitiveError(error);
     const delayMs = calculateOutboxRetryDelayMs(message.attempts);
     const availableAt = new Date(Date.now() + delayMs);
 
     const nextStatus = await this.repository.markFailed({
       messageId: message.id,
+      workerId: this.workerId,
       attempts: message.attempts,
       maxAttempts: this.config.maxAttempts,
       lastError,
       availableAt,
     });
+
+    if (nextStatus === null) {
+      this.logger.warn(
+        `Lost ownership while finalizing Outbox message ${message.id} (${message.eventName}) as FAILED`,
+      );
+      return;
+    }
 
     this.logger.warn(
       `Outbox message ${message.id} (${message.eventName}) failed attempt ${message.attempts}; status=${nextStatus}`,

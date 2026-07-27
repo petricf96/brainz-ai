@@ -71,11 +71,18 @@ export class OutboxRepository {
     }));
   }
 
-  async markProcessed(messageId: string): Promise<void> {
+  async markProcessed(options: {
+    messageId: string;
+    workerId: string;
+  }): Promise<boolean> {
     const now = new Date();
 
-    await this.prisma.outboxMessage.update({
-      where: { id: messageId },
+    const updated = await this.prisma.outboxMessage.updateMany({
+      where: {
+        id: options.messageId,
+        status: "PROCESSING",
+        lockedBy: options.workerId,
+      },
       data: {
         status: "PROCESSED",
         processedAt: now,
@@ -84,21 +91,28 @@ export class OutboxRepository {
         lastError: null,
       },
     });
+
+    return updated.count === 1;
   }
 
   async markFailed(options: {
     messageId: string;
+    workerId: string;
     attempts: number;
     maxAttempts: number;
     lastError: string;
     availableAt: Date;
-  }): Promise<"PENDING" | "DEAD_LETTER"> {
+  }): Promise<"PENDING" | "DEAD_LETTER" | null> {
     const now = new Date();
     const deadLetter = options.attempts >= options.maxAttempts;
 
     if (deadLetter) {
-      await this.prisma.outboxMessage.update({
-        where: { id: options.messageId },
+      const updated = await this.prisma.outboxMessage.updateMany({
+        where: {
+          id: options.messageId,
+          status: "PROCESSING",
+          lockedBy: options.workerId,
+        },
         data: {
           status: "DEAD_LETTER",
           deadLetteredAt: now,
@@ -109,11 +123,15 @@ export class OutboxRepository {
         },
       });
 
-      return "DEAD_LETTER";
+      return updated.count === 1 ? "DEAD_LETTER" : null;
     }
 
-    await this.prisma.outboxMessage.update({
-      where: { id: options.messageId },
+    const updated = await this.prisma.outboxMessage.updateMany({
+      where: {
+        id: options.messageId,
+        status: "PROCESSING",
+        lockedBy: options.workerId,
+      },
       data: {
         status: "PENDING",
         lastError: options.lastError,
@@ -123,6 +141,6 @@ export class OutboxRepository {
       },
     });
 
-    return "PENDING";
+    return updated.count === 1 ? "PENDING" : null;
   }
 }

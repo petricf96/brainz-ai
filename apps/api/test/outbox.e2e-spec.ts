@@ -377,4 +377,113 @@ describe("Transactional Outbox (e2e)", () => {
   it("does not start a background interval when the processor is disabled", () => {
     expect(processor.isPolling).toBe(false);
   });
+
+  it("prevents a stale worker from overwriting PROCESSED after another worker succeeds", async () => {
+    const result = await enqueueTestMessage();
+
+    const [workerAClaim] = await repository.claimBatch({
+      batchSize: 10,
+      lockTimeoutMs: outboxConfig.lockTimeoutMs,
+      workerId: "worker-a",
+    });
+
+    expect(workerAClaim?.id).toBe(result.id);
+
+    const staleLockedAt = new Date(
+      Date.now() - outboxConfig.lockTimeoutMs - 1_000,
+    );
+    await prisma.outboxMessage.update({
+      where: { id: result.id },
+      data: {
+        lockedAt: staleLockedAt,
+        lockedBy: "worker-a",
+      },
+    });
+
+    const [workerBClaim] = await repository.claimBatch({
+      batchSize: 10,
+      lockTimeoutMs: outboxConfig.lockTimeoutMs,
+      workerId: "worker-b",
+    });
+
+    expect(workerBClaim?.id).toBe(result.id);
+
+    await recordingHandler.handle(workerBClaim!);
+
+    const workerBProcessed = await repository.markProcessed({
+      messageId: result.id,
+      workerId: "worker-b",
+    });
+    expect(workerBProcessed).toBe(true);
+
+    const workerAFailed = await repository.markFailed({
+      messageId: result.id,
+      workerId: "worker-a",
+      attempts: workerAClaim!.attempts,
+      maxAttempts: outboxConfig.maxAttempts,
+      lastError: "stale worker failure",
+      availableAt: new Date(),
+    });
+    expect(workerAFailed).toBeNull();
+
+    const message = await prisma.outboxMessage.findUniqueOrThrow({
+      where: { id: result.id },
+    });
+
+    expect(message.status).toBe("PROCESSED");
+    expect(message.processedAt).not.toBeNull();
+    expect(message.lockedBy).toBeNull();
+    expect(recordingHandler.handled).toHaveLength(1);
+  });
+
+  it("prevents a stale worker from overwriting after another worker marks failed", async () => {
+    const result = await enqueueTestMessage();
+
+    const [workerAClaim] = await repository.claimBatch({
+      batchSize: 10,
+      lockTimeoutMs: outboxConfig.lockTimeoutMs,
+      workerId: "worker-a",
+    });
+
+    const staleLockedAt = new Date(
+      Date.now() - outboxConfig.lockTimeoutMs - 1_000,
+    );
+    await prisma.outboxMessage.update({
+      where: { id: result.id },
+      data: {
+        lockedAt: staleLockedAt,
+        lockedBy: "worker-a",
+      },
+    });
+
+    const [workerBClaim] = await repository.claimBatch({
+      batchSize: 10,
+      lockTimeoutMs: outboxConfig.lockTimeoutMs,
+      workerId: "worker-b",
+    });
+
+    const workerBFailed = await repository.markFailed({
+      messageId: result.id,
+      workerId: "worker-b",
+      attempts: workerBClaim!.attempts,
+      maxAttempts: outboxConfig.maxAttempts,
+      lastError: "worker b failure",
+      availableAt: new Date(Date.now() + 60_000),
+    });
+    expect(workerBFailed).toBe("PENDING");
+
+    const workerAProcessed = await repository.markProcessed({
+      messageId: result.id,
+      workerId: "worker-a",
+    });
+    expect(workerAProcessed).toBe(false);
+
+    const message = await prisma.outboxMessage.findUniqueOrThrow({
+      where: { id: result.id },
+    });
+
+    expect(message.status).toBe("PENDING");
+    expect(message.lastError).toBe("worker b failure");
+    expect(message.lockedBy).toBeNull();
+  });
 });

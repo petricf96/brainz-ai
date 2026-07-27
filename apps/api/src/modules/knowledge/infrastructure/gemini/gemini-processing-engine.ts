@@ -1,9 +1,11 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { z } from "zod";
+import { sanitizeSensitiveError } from "../../../../infrastructure/sensitive-error/sanitize-sensitive-error";
 import type { ProcessSourceInput } from "../../application/processing-execution/process-source.input";
 import type { ProcessSourceResult } from "../../application/processing-execution/process-source.result";
 import { validateExtractedKnowledgeProposal } from "../../application/processing-execution/process-source.result";
 import {
+  INVALID_PROCESSING_RESULT,
   InvalidProcessingResultError,
   ProcessingEngineMappedError,
 } from "../../application/processing-execution/processing-execution.errors";
@@ -71,10 +73,15 @@ export class GeminiProcessingEngine implements ProcessingEngine {
         proposals,
       };
     } catch (error) {
+      const errorCode =
+        error instanceof ProcessingEngineMappedError
+          ? error.code
+          : error instanceof InvalidProcessingResultError
+            ? INVALID_PROCESSING_RESULT
+            : "GEMINI_PROVIDER_ERROR";
+
       this.logger.warn(
-        `Gemini provider failure runId=${input.processingRunId}: ${
-          error instanceof Error ? error.message : "Unknown error"
-        }`,
+        `Gemini provider failure runId=${input.processingRunId} provider=${this.provider} errorCode=${errorCode}: ${sanitizeSensitiveError(error)}`,
       );
 
       if (

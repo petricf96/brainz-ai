@@ -1,4 +1,5 @@
 import { ApiError } from "@google/genai";
+import { Logger } from "@nestjs/common";
 import {
   InvalidProcessingResultError,
   ProcessingEngineMappedError,
@@ -8,7 +9,7 @@ import type { GeminiConfig } from "../src/modules/knowledge/infrastructure/gemin
 import { mapGeminiError } from "../src/modules/knowledge/infrastructure/gemini/gemini-error-mapper";
 import { GeminiProcessingEngine } from "../src/modules/knowledge/infrastructure/gemini/gemini-processing-engine";
 import { GeminiResponseBlockedError } from "../src/modules/knowledge/infrastructure/gemini/gemini.errors";
-import { sanitizeProcessingError } from "../src/modules/knowledge/infrastructure/processing-execution/processing-error-sanitizer";
+import { sanitizeSensitiveError } from "../src/infrastructure/sensitive-error/sanitize-sensitive-error";
 
 class RecordingClient implements GeminiInteractionsClient {
   lastRequest: unknown;
@@ -331,13 +332,42 @@ describe("GeminiProcessingEngine (unit)", () => {
   });
 
   it("keeps API keys and source content out of sanitized errors", () => {
-    const sanitized = sanitizeProcessingError(
+    const sanitized = sanitizeSensitiveError(
       new Error(
         "Gemini failed for Source SECRET_SOURCE_CONTENT with api_key=AIzaSyDummyKeyValue1234567890abcd",
       ),
     );
     expect(sanitized).toContain("api_key=[redacted]");
     expect(sanitized).not.toContain("AIzaSyDummyKeyValue1234567890abcd");
+  });
+
+  it("logs sanitized provider failures without leaking secrets", async () => {
+    const warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation();
+
+    client.error = new Error(
+      "Auth failed Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U api_key=AIzaSyDummyKeyValue1234567890abcd",
+    );
+
+    await expect(
+      engine.process({
+        processingRunId: "11111111-1111-4111-8111-111111111111",
+        sourceId: "22222222-2222-4222-8222-222222222222",
+        brainId: "33333333-3333-4333-8333-333333333333",
+        sourceType: "PLAIN_TEXT",
+        content: "source",
+      }),
+    ).rejects.toThrow(ProcessingEngineMappedError);
+
+    expect(warnSpy).toHaveBeenCalled();
+    const logMessage = String(warnSpy.mock.calls[0]?.[0] ?? "");
+    expect(logMessage).toContain("runId=11111111-1111-4111-8111-111111111111");
+    expect(logMessage).toContain("provider=gemini");
+    expect(logMessage).toContain("errorCode=");
+    expect(logMessage).not.toContain("AIzaSyDummyKeyValue1234567890abcd");
+    expect(logMessage).not.toContain("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
+    expect(logMessage).toMatch(/\[redacted/);
+
+    warnSpy.mockRestore();
   });
 
   it("keeps prompt-injection text schema-conformant", async () => {
